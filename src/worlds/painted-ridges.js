@@ -1783,6 +1783,19 @@ export default {
         const m = new THREE.Mesh(g, groundMat); m.name = 'basin' + b; scene.add(m);
       }
     }
+    // The ground's depth is drawn first, alone: three draws opaque meshes nearest first by their centres, and the basin, the strips
+    // and the Wing overlap and lie under the herd and the plants, so their long shader ran several times over for many pixels. With
+    // their depth laid down beforehand it runs once a pixel (the picture is the same: the same vertex shader, and a pixel passes
+    // its depth test at equal depth). The ground has no discard; the Ribbon's own face does, so it is left out. A twin is a child of
+    // its mesh, so it shares its visibility. (docs/VR_PERFORMANCE.md, pattern 8)
+    {
+      const zMats = new Map();
+      for (const m of scene.children.filter((o) => /^(basin|strip|wing$|entry-apron)/.test(o.name))) {
+        const t = m.material;
+        if (!zMats.has(t)) zMats.set(t, new THREE.ShaderMaterial({ uniforms: t.uniforms, vertexShader: t.vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }', defines: t.defines, fog: t.fog, side: t.side, colorWrite: false }));
+        const d = new THREE.Mesh(m.geometry, zMats.get(t)); d.name = m.name + '-depth'; d.renderOrder = m.renderOrder - 0.5; d.frustumCulled = m.frustumCulled; m.add(d);
+      }
+    }
     await ctx.yield();
 
     // ---------------- sky, haze, the shower cell, far ridges
